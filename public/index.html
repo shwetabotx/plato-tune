@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlatoTune</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;800&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: #0f0718;
+            background-image: 
+                radial-gradient(at 0% 0%, rgba(236, 72, 153, 0.15) 0px, transparent 50%),
+                radial-gradient(at 100% 100%, rgba(99, 102, 241, 0.15) 0px, transparent 50%);
+            color: #ffffff;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+        .btn-gradient {
+            background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%);
+            transition: all 0.3s ease;
+        }
+        .btn-gradient:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(236, 72, 153, 0.4);
+        }
+    </style>
+</head>
+<body class="p-6">
+    <div class="max-w-md w-full text-center">
+        <!-- Logo / Icon -->
+        <div class="mx-auto w-24 h-24 btn-gradient rounded-3xl flex items-center justify-center shadow-2xl mb-8 rotate-3 hover:rotate-0 transition-transform duration-500">
+            <svg class="w-12 h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+            </svg>
+        </div>
+        
+        <h1 class="text-6xl font-extrabold tracking-tight mb-4 text-transparent bg-clip-text bg-gradient-to-r from-pink-500 via-purple-500 to-indigo-500">
+            PlatoTune
+        </h1>
+        
+        <p class="text-xl text-gray-300 mb-10 font-light leading-relaxed">
+            Find your vibe tribe.<br>
+            <span class="text-gray-500 text-base">Music compatibility for the modern soul.</span>
+        </p>
+        
+        <a href="/login" class="group relative inline-flex items-center justify-center w-full sm:w-auto px-10 py-4 font-bold text-white rounded-full btn-gradient">
+            <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm-1.87 18.06c-.15.02-.27-.08-.34-.23C9.07 14.88 7.37 11.23 7.37 11.23c-.1-.18-.04-.41.13-.51.18-.1.41-.04.51.13 0 0 1.7 3.65 2.42 5.14.08.14.03.32-.11.41-.04.03-.09.05-.14.05zm5.72-3.32c.16.02.29-.08.35-.23.75-1.57 2.2-4.57 2.2-4.57.1-.18.04-.41-.13-.51-.18-.1-.41-.04-.51.13 0 0-1.45 3-2.19 4.56-.09.15-.04.32.11.41.04.03.09.05.14.05zM12 4.19c-3.14 0-5.69 2.55-5.69 5.69 0 3.14 2.55 5.69 5.69 5.69 3.14 0 5.69-2.55 5.69-5.69 0-3.14-2.55-5.69-5.69-5.69z"/>
+            </svg>
+            Connect with Spotify
+        </a>
+        
+        <div class="mt-8 flex items-center justify-center gap-2 text-xs text-gray-500">
+            <span class="w-1.5 h-1.5 rounded-full bg-pink-500 animate-pulse"></span>
+            Secure & Private Connection
+        </div>
+    </div>
+</body>
+</html>

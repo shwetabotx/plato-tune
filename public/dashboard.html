@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PlatoTune Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="/socket.io/socket.io.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;500;700&display=swap" rel="stylesheet">
+    <style>
+        :root { 
+            --accent-primary: #ec4899; /* Pink */
+            --accent-secondary: #8b5cf6; /* Purple */
+            --dark-bg: #0f0718; 
+            --card-bg: #1a0b2e;
+            --text-main: #ffffff;
+            --text-muted: #a78bfa;
+        }
+        body { 
+            font-family: 'Outfit', sans-serif; 
+            background-color: var(--dark-bg); 
+            background-image: radial-gradient(circle at top center, rgba(139, 92, 246, 0.1), transparent 70%);
+            color: var(--text-main); 
+            padding: 24px; 
+        }
+        .card { 
+            background-color: var(--card-bg); 
+            border: 1px solid rgba(139, 92, 246, 0.2); 
+            border-radius: 20px; 
+            padding: 24px; 
+            transition: all 0.3s ease;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        .card:hover { transform: translateY(-3px); border-color: var(--accent-primary); box-shadow: 0 10px 30px rgba(236, 72, 153, 0.15); }
+        .initials-box { display: flex; align-items: center; justify-content: center; background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); color: white; font-weight: bold; font-size: 24px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); }
+        
+        .match-item { display: flex; align-items: center; justify-content: space-between; padding: 16px; background: rgba(255,255,255,0.03); border-radius: 16px; margin-bottom: 12px; cursor: pointer; border: 1px solid transparent; position: relative; transition: all 0.2s; }
+        .match-item:hover { background: rgba(255,255,255,0.08); border-color: var(--accent-primary); }
+        
+        .score-badge { background: linear-gradient(90deg, var(--accent-primary), var(--accent-secondary)); color: white; padding: 4px 12px; border-radius: 20px; font-weight: 800; font-size: 13px; box-shadow: 0 2px 8px rgba(236, 72, 153, 0.4); }
+        
+        .filter-btn { padding: 8px 18px; border-radius: 25px; background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); color: var(--text-muted); font-size: 13px; font-weight: 600; transition: all 0.2s; }
+        .filter-btn:hover { border-color: var(--accent-primary); color: white; }
+        .filter-btn.active { background: var(--accent-primary); color: white; border-color: var(--accent-primary); box-shadow: 0 0 15px rgba(236, 72, 153, 0.4); }
+        
+        .notif-badge { position: absolute; top: -5px; right: -5px; background: #ef4444; color: white; font-size: 10px; font-weight: bold; padding: 2px 8px; border-radius: 10px; border: 2px solid var(--card-bg); box-shadow: 0 2px 5px rgba(0,0,0,0.5); animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275); }
+        #toast-container { position: fixed; bottom: 20px; right: 20px; z-index: 100; display: flex; flex-direction: column; gap: 10px; }
+        .toast { background: linear-gradient(90deg, var(--accent-secondary), var(--accent-primary)); color: white; padding: 12px 24px; border-radius: 12px; font-weight: bold; box-shadow: 0 5px 15px rgba(0,0,0,0.3); animation: slideIn 0.3s ease-out; }
+        
+        @keyframes popIn { from { transform: scale(0); } to { transform: scale(1); } }
+        @keyframes slideIn { from { transform: translateX(100%); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        
+        .bio-text { font-size: 14px; color: var(--text-muted); margin-top: 4px; font-style: italic; display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+        .social-link { font-size: 12px; color: var(--accent-primary); margin-top: 4px; display: flex; align-items: center; gap: 4px; }
+        .social-link:hover { text-decoration: underline; color: #fff; }
+
+        .btn-primary { background: linear-gradient(135deg, #ec4899 0%, #8b5cf6 100%); color: white; transition: all 0.2s; box-shadow: 0 4px 15px rgba(236, 72, 153, 0.3); border: none; }
+        .btn-primary:hover { transform: translateY(-1px); box-shadow: 0 6px 20px rgba(236, 72, 153, 0.5); }
+        .btn-secondary { background: rgba(255,255,255,0.1); color: white; border: 1px solid rgba(255,255,255,0.2); }
+        .btn-secondary:hover { background: rgba(255,255,255,0.15); border-color: white; }
+
+        /* Custom Scrollbar for Song List */
+        .custom-scrollbar::-webkit-scrollbar { width: 4px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: rgba(255,255,255,0.05); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(139, 92, 246, 0.5); border-radius: 10px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(139, 92, 246, 0.8); }
+    </style>
+</head>
+<body class="flex flex-col items-center">
+    <header class="w-full max-w-4xl flex justify-between items-center py-4 mb-8">
+        <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-pink-500 to-purple-500">PlatoTune</h1>
+        <a href="/" class="text-gray-400 hover:text-white transition-colors">Log Out</a>
+    </header>
+
+    <main class="w-full max-w-4xl space-y-8">
+        <!-- Current User -->
+        <div class="card flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div class="flex items-center space-x-6">
+                <div id="user-pfp-container" class="w-20 h-20 rounded-full overflow-hidden ring-4 ring-purple-500/30"></div>
+                <div>
+                    <h2 class="text-xl font-bold">Your Profile: <span id="user-display-name">Loading...</span></h2>
+                    
+                    <p id="user-bio-display" class="bio-text">No bio added yet.</p>
+                    <a id="user-ig-link" href="#" target="_blank" class="social-link hidden"><span id="user-ig-handle">@username</span></a>
+                </div>
+            </div>
+            <div class="flex gap-2">
+                <button onclick="openEditModal()" class="px-5 py-2.5 rounded-xl text-sm font-bold btn-secondary">Edit Profile</button>
+                <button onclick="openBlockedModal()" class="px-5 py-2.5 bg-red-500/10 text-red-400 hover:bg-red-500/20 rounded-xl text-sm font-bold transition border border-red-500/20">Blocked </button>
+            </div>
+        </div>
+
+        <!-- FILTER BAR -->
+        <div class="flex flex-wrap gap-3 items-center">
+            <span class="text-xs font-bold text-purple-300 uppercase tracking-widest mr-2">Filter By:</span>
+            <button class="filter-btn active" onclick="filterMatches('all', this)">All Vibes</button>
+            <button class="filter-btn" onclick="filterMatches('high_score', this)">High Match</button>
+            <button class="filter-btn" onclick="filterMatches('high_energy', this)">High Energy</button>
+            <button class="filter-btn" onclick="filterMatches('chill', this)">Chill</button>
+            <button class="filter-btn" onclick="filterMatches('acoustic', this)">Acoustic</button>
+        </div>
+
+        <!-- Match List Section -->
+        <div>
+            <h2 class="text-2xl font-bold mb-4 text-white">Your Vibe Tribe</h2>
+            <div id="match-list" class="space-y-4"><div class="text-center text-purple-300/50 py-10">Searching for matches...</div></div>
+        </div>
+    </main>
+
+    <div id="toast-container"></div>
+
+    <!-- Modals (Edit, Blocked, Match Profile) -->
+    <div id="edit-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center z-50 p-4"><div class="bg-[#1a0b2e] w-full max-w-md rounded-2xl border border-purple-500/20 p-6 relative shadow-2xl"><button onclick="closeEditModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white">✕</button><h2 class="text-xl font-bold mb-6 text-white">Edit Your Vibe</h2><div class="space-y-4"><div><label class="block text-xs text-purple-300 uppercase font-bold mb-2">Bio (Max 60 chars)</label><input type="text" id="edit-bio" class="w-full bg-[#0f0718] border border-purple-500/30 rounded-xl p-3 text-white focus:border-pink-500 focus:outline-none transition" placeholder="What's your music vibe?" maxlength="60"></div><div><label class="block text-xs text-purple-300 uppercase font-bold mb-2">Instagram Handle</label><div class="flex items-center bg-[#0f0718] border border-purple-500/30 rounded-xl px-3"><span class="text-purple-500">@</span><input type="text" id="edit-ig" class="w-full bg-transparent p-3 text-white focus:outline-none" placeholder="username"></div></div><button onclick="saveProfile()" class="w-full py-3 rounded-xl font-bold mt-4 btn-primary">Save Profile</button></div></div></div>
+    <div id="blocked-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center z-50 p-4"><div class="bg-[#1a0b2e] w-full max-w-md rounded-2xl border border-purple-500/20 p-6 relative shadow-2xl"><button onclick="closeBlockedModal()" class="absolute top-4 right-4 text-gray-400 hover:text-white">✕</button><h2 class="text-xl font-bold mb-6 text-red-400">Blocked Users</h2><div id="blocked-list" class="space-y-2 max-h-60 overflow-y-auto"><p class="text-purple-300/50 text-sm text-center">No blocked users.</p></div></div></div>
+    <div id="alert-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center z-[100] p-4 opacity-0 transition-opacity duration-200"><div class="bg-[#1a0b2e] border border-purple-500/20 p-6 rounded-2xl shadow-2xl max-w-sm w-full transform scale-95 transition-transform duration-200" id="alert-content"><h3 id="alert-title" class="text-lg font-bold text-white mb-2">Notification</h3><p id="alert-message" class="text-purple-200 text-sm mb-6"></p><div class="flex justify-end"><button onclick="closeAlertModal()" class="px-6 py-2 btn-primary rounded-lg font-bold">OK</button></div></div></div>
+    <div id="confirm-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center z-[100] p-4 opacity-0 transition-opacity duration-200"><div class="bg-[#1a0b2e] border border-purple-500/20 p-6 rounded-2xl shadow-2xl max-w-sm w-full transform scale-95 transition-transform duration-200" id="confirm-content"><h3 id="confirm-title" class="text-lg font-bold text-white mb-2">Confirm Action</h3><p id="confirm-message" class="text-purple-200 text-sm mb-6"></p><div class="flex justify-end gap-3"><button onclick="closeConfirmModal()" class="px-4 py-2 rounded-lg text-gray-400 hover:bg-white/10 transition">Cancel</button><button id="confirm-action-btn" class="px-6 py-2 bg-red-500 text-white font-bold rounded-lg hover:bg-red-600 transition shadow-lg shadow-red-500/30">Confirm</button></div></div></div>
+
+    <!-- MATCH PROFILE MODAL (COMPACT VERSION) -->
+    <div id="profile-modal" class="fixed inset-0 bg-black/90 backdrop-blur-md hidden flex items-center justify-center z-50 p-4">
+        <div class="bg-[#1a0b2e] w-full max-w-sm rounded-2xl border border-purple-500/30 p-5 relative shadow-2xl flex flex-col">
+            <button onclick="closeModal()" class="absolute top-3 right-3 text-gray-400 hover:text-white z-10 text-sm">✕</button>
+            
+            <div class="flex flex-col items-center mb-3 pt-1">
+                <!-- Smaller Avatar -->
+                <div id="modal-pfp" class="w-16 h-16 rounded-full overflow-hidden ring-2 ring-pink-500 mb-2 shadow-lg shadow-pink-500/20 shrink-0"></div>
+                <!-- Compact Text -->
+                <h2 id="modal-name" class="text-lg font-bold">User Name</h2>
+                <p id="modal-bio" class="text-purple-300 text-xs text-center mt-0.5 italic max-w-[200px] truncate">No bio.</p>
+                <a id="modal-ig" href="#" target="_blank" class="text-pink-400 text-xs mt-1 hover:text-white transition hidden">@username</a>
+                <!-- Smaller Badge -->
+                <div class="score-badge mt-2 text-sm" id="modal-score">--% Match</div>
+            </div>
+            
+            <!-- Compact Stats -->
+            <div class="space-y-2 mb-4 text-xs">
+                <div class="flex justify-between text-purple-200"><span>Artist Overlap</span><span id="m-artist" class="font-bold text-white">0%</span></div><div class="w-full bg-white/5 h-1 rounded-full"><div id="b-artist" class="bg-indigo-500 h-1 rounded-full shadow-[0_0_10px_rgba(99,102,241,0.5)]" style="width:0%"></div></div>
+                <div class="flex justify-between text-purple-200"><span>Genre Vibe</span><span id="m-genre" class="font-bold text-white">0%</span></div><div class="w-full bg-white/5 h-1 rounded-full"><div id="b-genre" class="bg-pink-500 h-1 rounded-full shadow-[0_0_10px_rgba(236,72,153,0.5)]" style="width:0%"></div></div>
+                <div class="flex justify-between text-purple-200"><span>Track Match</span><span id="m-track" class="font-bold text-white">0%</span></div><div class="w-full bg-white/5 h-1 rounded-full"><div id="b-track" class="bg-purple-500 h-1 rounded-full shadow-[0_0_10px_rgba(168,85,247,0.5)]" style="width:0%"></div></div>
+            </div>
+            
+            <div id="shared-tunes-container" class="hidden mb-3 pt-3 border-t border-purple-500/20">
+                <h4 class="text-[10px] font-bold text-purple-400 uppercase tracking-widest mb-2">Shared Vibe Tape</h4>
+                <!-- Scrollable Track List with max height -->
+                <div id="modal-tracks" class="space-y-1.5 text-xs text-gray-400 max-h-32 overflow-y-auto custom-scrollbar pr-1"></div>
+                <audio id="audio-player" hidden></audio>
+            </div>
+
+            <!-- Compact Buttons -->
+            <div class="flex gap-2 pt-3 border-t border-white/5 shrink-0">
+                <button id="block-btn" class="flex-1 py-2 bg-red-500/10 text-red-400 text-xs font-bold rounded-lg hover:bg-red-500/20 border border-red-500/20 transition">Block</button>
+                <button id="modal-chat-btn" class="flex-[2] py-2 btn-primary text-xs font-bold rounded-lg transition">Open Chat 💬</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- (Keep the <script> logic exactly the same as before, just the styles changed) -->
+    <script>
+        const socket = io(); 
+        const userId = new URLSearchParams(window.location.search).get('user_id');
+        let currentMatches = [];
+        let filteredMatches = [];
+        let currentUserId = userId;
+        let myBlockedList = [];
+
+        socket.emit('join_notifications', userId);
+        socket.on('new_notification', (data) => {
+            showToast(`New message from ${data.fromUser}`);
+            const matchItem = document.getElementById(`match-item-${data.senderId}`);
+            if (matchItem && !matchItem.querySelector('.notif-badge')) {
+                const badge = document.createElement('div'); badge.className = 'notif-badge'; badge.innerText = 'NEW'; matchItem.appendChild(badge);
+            }
+        });
+
+        function showToast(msg) {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div'); toast.className = 'toast'; toast.innerText = msg; container.appendChild(toast);
+            setTimeout(() => toast.remove(), 3000);
+        }
+
+        // Modal & Helper Functions
+        function showAlert(title, message) { document.getElementById('alert-title').innerText = title; document.getElementById('alert-message').innerText = message; document.getElementById('alert-modal').classList.remove('hidden'); setTimeout(() => document.getElementById('alert-modal').classList.remove('opacity-0'), 10); }
+        function closeAlertModal() { document.getElementById('alert-modal').classList.add('opacity-0'); setTimeout(() => document.getElementById('alert-modal').classList.add('hidden'), 200); }
+        function showConfirm(title, message, callback) { document.getElementById('confirm-title').innerText = title; document.getElementById('confirm-message').innerText = message; confirmCallback = callback; document.getElementById('confirm-modal').classList.remove('hidden'); setTimeout(() => document.getElementById('confirm-modal').classList.remove('opacity-0'), 10); }
+        let confirmCallback = null;
+        function closeConfirmModal() { document.getElementById('confirm-modal').classList.add('opacity-0'); setTimeout(() => { document.getElementById('confirm-modal').classList.add('hidden'); confirmCallback = null; }, 200); }
+        document.getElementById('confirm-action-btn').onclick = () => { if(confirmCallback) confirmCallback(); closeConfirmModal(); };
+
+        function renderAvatar(containerId, profile) {
+            const container = document.getElementById(containerId);
+            container.innerHTML = '';
+            if (profile.images && profile.images.length > 0) {
+                container.innerHTML = `<img src="${profile.images[0].url}" class="w-full h-full object-cover">`;
+            } else {
+                const initials = (profile.display_name || "?").split(' ').map(n=>n[0]).join('').toUpperCase().substring(0,2);
+                container.innerHTML = `<div class="w-full h-full initials-box bg-purple-900/50 text-xl border-2 border-purple-500/30">${initials}</div>`;
+            }
+        }
+
+        function playTrack(url) { const player = document.getElementById('audio-player'); if(url) { player.src = url; player.play(); } else { showAlert("Preview Unavailable", "Spotify didn't provide a preview!"); } }
+
+        const modal = document.getElementById('profile-modal'); const editModal = document.getElementById('edit-modal'); const blockedModal = document.getElementById('blocked-modal');
+        function openEditModal() { editModal.classList.remove('hidden'); } function closeEditModal() { editModal.classList.add('hidden'); }
+        function openBlockedModal() {
+            const list = document.getElementById('blocked-list'); list.innerHTML = '';
+            if (myBlockedList && myBlockedList.length > 0) {
+                myBlockedList.forEach(user => {
+                    const div = document.createElement('div'); div.className = "flex justify-between items-center bg-[#0f0718] p-3 rounded-xl border border-purple-500/20";
+                    div.innerHTML = `<span class="text-sm text-gray-300 font-bold truncate w-32">${user.name}</span><button onclick="toggleBlock('${user.id}', '${user.name.replace(/'/g, "\\'")}')" class="text-xs bg-green-500/10 text-green-400 px-3 py-1.5 rounded-lg hover:bg-green-500/20 border border-green-500/30 transition">Unblock</button>`;
+                    list.appendChild(div);
+                });
+            } else { list.innerHTML = '<p class="text-purple-300/50 text-sm text-center">No blocked users.</p>'; }
+            blockedModal.classList.remove('hidden');
+        }
+        function closeBlockedModal() { blockedModal.classList.add('hidden'); }
+        
+        async function saveProfile() {
+            const bio = document.getElementById('edit-bio').value; const ig = document.getElementById('edit-ig').value;
+            try {
+                const res = await fetch('/api/user/update', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: currentUserId, bio, instagramHandle: ig }) });
+                const data = await res.json();
+                if (data.success) {
+                    document.getElementById('user-bio-display').innerText = bio || "No bio added yet.";
+                    const igLink = document.getElementById('user-ig-link'); if (ig) { igLink.classList.remove('hidden'); igLink.href = `https://instagram.com/${ig.replace('@','')}`; document.getElementById('user-ig-handle').innerText = `@${ig.replace('@','')}`; } else igLink.classList.add('hidden');
+                    closeEditModal(); showAlert("Success", "Profile updated!");
+                }
+            } catch (e) { console.error("Save failed", e); }
+        }
+        async function toggleBlock(blockId, blockName) {
+            const isUnblocking = myBlockedList.some(u => u.id === blockId);
+            showConfirm(`Confirm ${isUnblocking ? "Unblock" : "Block"}`, `Are you sure you want to ${isUnblocking ? "unblock" : "block"} ${blockName}?`, async () => {
+                try {
+                    const res = await fetch('/api/user/block', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ userId: currentUserId, blockId: blockId }) });
+                    const data = await res.json();
+                    if(data.success) { showAlert("Success", `User ${data.isBlocked ? 'blocked' : 'unblocked'}.`); closeModal(); closeBlockedModal(); window.location.reload(); }
+                } catch(e) { console.error(e); }
+            });
+        }
+
+        function openModal(match) {
+            const res = match.matchResult; const profile = match.profile; const dbUser = match.dbData;
+            document.getElementById('modal-name').innerText = profile.display_name; document.getElementById('modal-score').innerText = res.score + '% Match'; renderAvatar('modal-pfp', profile);
+            document.getElementById('modal-bio').innerText = dbUser.bio || "No bio.";
+            const igLink = document.getElementById('modal-ig'); if (dbUser.instagramHandle) { igLink.classList.remove('hidden'); igLink.innerText = `@${dbUser.instagramHandle}`; igLink.href = `https://instagram.com/${dbUser.instagramHandle.replace('@','')}`; } else igLink.classList.add('hidden');
+            ['Artist', 'Genre', 'Track'].forEach(k => { document.getElementById(`m-${k.toLowerCase()}`).innerText = res[`S_${k}`] + '%'; document.getElementById(`b-${k.toLowerCase()}`).style.width = res[`S_${k}`] + '%'; });
+            const tunesContainer = document.getElementById('shared-tunes-container'); const tracksDiv = document.getElementById('modal-tracks');
+            let sharedTracks = res.sharedTracks || [];
+            if(sharedTracks.length > 0) {
+                tunesContainer.classList.remove('hidden'); tracksDiv.innerHTML = '';
+                sharedTracks.forEach(track => {
+                    const div = document.createElement('div'); div.className = 'flex items-center p-2 rounded bg-white/5 hover:bg-white/10 transition cursor-pointer mb-2';
+                    const hasPreview = track.preview_url && track.preview_url.length > 0;
+                    const action = hasPreview ? `playTrack('${track.preview_url}')` : `window.open('${track.external_urls.spotify}', '_blank')`;
+                    const icon = hasPreview ? '▶' : '↗';
+                    div.innerHTML = `
+                        <div class="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center mr-3 text-pink-500 cursor-pointer hover:bg-white/20 transition" onclick="${action}">${icon}</div>
+                        <div class="flex-1 min-w-0">
+                            <p class="text-sm font-bold truncate text-white">${track.name}</p>
+                            <p class="text-xs text-gray-400 truncate">${track.artists[0].name}</p>
+                        </div>
+                    `; 
+                    tracksDiv.appendChild(div);
+                });
+            } else { tunesContainer.classList.add('hidden'); }
+            document.getElementById('modal-chat-btn').onclick = () => { window.location.href = `/chat.html?user_id=${currentUserId}&match_id=${match.spotifyId}`; };
+            document.getElementById('block-btn').onclick = () => toggleBlock(match.spotifyId, profile.display_name);
+            modal.classList.remove('hidden');
+        }
+
+        function closeModal() { modal.classList.add('hidden'); }
+        modal.addEventListener('click', (e) => { if(e.target === modal) closeModal(); });
+
+        function filterMatches(type, btnElement) {
+            document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active')); btnElement.classList.add('active');
+            if (type === 'all') filteredMatches = currentMatches;
+            else if (type === 'high_score') filteredMatches = currentMatches.filter(m => m.matchResult.score >= 50);
+            else if (type === 'high_energy') filteredMatches = currentMatches.filter(m => m.matchResult.S_Audio > 60);
+            else if (type === 'chill') filteredMatches = currentMatches.filter(m => m.matchResult.S_Audio < 40);
+            else if (type === 'acoustic') filteredMatches = currentMatches.filter(m => m.matchResult.S_Genre > 50);
+            renderMatchList(filteredMatches);
+        }
+
+        function renderMatchList(matchesToRender) {
+            const list = document.getElementById('match-list'); list.innerHTML = '';
+            if (matchesToRender && matchesToRender.length > 0) {
+                matchesToRender.forEach((m) => {
+                    const div = document.createElement('div'); div.className = 'match-item'; div.id = `match-item-${m.spotifyId}`; div.onclick = () => openModal(m);
+                    const imgUrl = m.profile.images?.[0]?.url;
+                    const pfpHtml = imgUrl ? `<img src="${imgUrl}" class="w-12 h-12 rounded-full object-cover">` : `<div class="w-12 h-12 rounded-full bg-purple-900/50 flex items-center justify-center font-bold text-xs text-white border border-purple-500/30">${(m.profile.display_name||'?').substring(0,2).toUpperCase()}</div>`;
+                    div.innerHTML = `<div class="flex items-center gap-4">${pfpHtml}<div><h3 class="font-bold text-white">${m.profile.display_name}</h3><p class="text-xs text-purple-300/60 truncate w-32">${m.dbData.bio || 'No bio'}</p></div></div><div class="score-badge">${m.matchResult.score}%</div>`;
+                    list.appendChild(div);
+                });
+            } else { list.innerHTML = `<div class="text-center text-purple-300/50 py-10">No matches found for this vibe.</div>`; }
+        }
+        
+        fetch(`/api/match?user_id=${userId}`).then(r => r.json()).then(data => {
+            const me = data.userProfile; currentUserId = me.spotifyId; myBlockedList = data.blockedList || [];
+            document.getElementById('user-display-name').textContent = me.profile.display_name; renderAvatar('user-pfp-container', me.profile);
+            document.getElementById('user-bio-display').innerText = me.bio || "No bio added yet."; document.getElementById('edit-bio').value = me.bio || ""; document.getElementById('edit-ig').value = me.instagramHandle || "";
+            if (me.instagramHandle) { const igLink = document.getElementById('user-ig-link'); igLink.classList.remove('hidden'); igLink.href = `https://instagram.com/${me.instagramHandle.replace('@','')}`; document.getElementById('user-ig-handle').innerText = `@${me.instagramHandle.replace('@','')}`; }
+
+            if (data.matches && data.matches.length > 0) {
+                currentMatches = data.matches;
+                filteredMatches = currentMatches;
+                renderMatchList(filteredMatches);
+            } else { document.getElementById('match-list').innerHTML = `<div class="text-center text-purple-300/50 py-10">No matches found yet. Tell a friend to join!</div>`; }
+        });
+    </script>
+</body>
+</html>
