@@ -7,8 +7,8 @@ import { createServer } from 'http';
 import { Server } from 'socket.io';
 
 import connectDB from './config/db.js';
-import User from './models/User.js';
-import Message from './models/Message.js';
+import User from './models/user.js';
+import Message from './models/message.js';
 
 dotenv.config();
 
@@ -26,111 +26,111 @@ const app = express();
 const httpServer = createServer(app);
 const io = new Server(httpServer);
 
-app.use(cors()).use(cookieParser()).use(express.urlencoded({ extended: true })).use(express.json());
+app.use(cors());
+app.use(cookieParser());
+app.use(express.urlencoded({ extended: true }));
+app.use(express.json());
 app.use(express.static('public'));
 
 // --- UTILS ---
-const generateRandomString = (l) => { let t=''; const p='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; for(let i=0;i<l;i++) t+=p.charAt(Math.floor(Math.random()*p.length)); return t; };
-const getReciprocalRankValue = (r) => 1/r;
-const getDotProduct = (a,b) => { let p=0; for(let k in a) if(b[k]) p+=a[k]*b[k]; return p; };
-const getMagnitude = (v) => { let s=0; for(let k in v) s+=v[k]*v[k]; return Math.sqrt(s); };
+const generateRandomString = (l) => { 
+    let t=''; 
+    const p='ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'; 
+    for(let i=0;i<l;i++) t+=p.charAt(Math.floor(Math.random()*p.length)); 
+    return t; 
+};
 const getRoomId = (id1, id2) => [id1, id2].sort().join('_');
 
-// --- SCORING ALGORITHMS ---
-function calculateArtistScore(a, b) {
-    if (!a?.length || !b?.length) return 0;
-    let sum = 0; const mapB = new Map(b.map((x, i) => [x.id, i + 1]));
-    a.forEach((x, i) => { const rB = mapB.get(x.id); if(rB) sum += (getReciprocalRankValue(i+1) + getReciprocalRankValue(rB))/2; });
-    return Math.min(Math.round((sum / 4.5) * 100), 100);
+// --- SCORING ALGORITHMS (UPDATED: Overlap Threshold) ---
+function calculateOverlapScore(listA, listB, targetCount) {
+    if (!listA?.length || !listB?.length) return { score: 0, sharedItems: [] };
+    
+    // Extract IDs to find common items quickly
+    const idsA = new Set(listA.map(item => item.id));
+    const shared = listB.filter(item => idsA.has(item.id));
+    
+    // Scale the score based on the target overlap count (maxes out at 100%)
+    let rawScore = (shared.length / targetCount) * 100;
+    return { score: Math.min(Math.round(rawScore), 100), sharedItems: shared };
 }
-function calculateTrackScore(a, b) {
-    if (!a?.length || !b?.length) return { score: 0, shared: [] };
-    let sum = 0; let shared = [];
-    const mapB = new Map(b.map((x, i) => [x.id, { rank: i + 1, data: x }]));
-    a.forEach((x, i) => { 
-        const match = mapB.get(x.id); 
-        if(match) {
-            sum += (getReciprocalRankValue(i+1) + getReciprocalRankValue(match.rank))/2;
-            shared.push(x);
-        }
-    });
-    return { score: Math.min(Math.round((sum / 4.5) * 100), 100), shared };
-}
-function calculateGenreScore(a, b) {
-    if (!a?.length || !b?.length) return 0;
-    const build = (l) => { const v={}; l.forEach((x,i)=>{ const w=1/(i+1); x.genres.forEach(g=>v[g]=(v[g]||0)+w); }); return v; };
-    const vA = build(a), vB = build(b);
-    const dot = getDotProduct(vA, vB), mA = getMagnitude(vA), mB = getMagnitude(vB);
-    if(mA===0 || mB===0) return 0;
-    return Math.min(Math.round((dot / (mA * mB)) * 100), 100);
-}
-function calculateAudioScore(a, b) {
-    if(!a?.length || !b?.length) return 0;
-    const avg = (l) => { const s={d:0,e:0,v:0,a:0,i:0}; l.forEach(f=>{s.d+=f.danceability;s.e+=f.energy;s.v+=f.valence;s.a+=f.acousticness;s.i+=f.instrumentalness}); const c=l.length; return {d:s.d/c,e:s.e/c,v:s.v/c,a:s.a/c,i:s.i/c}; };
-    const A = avg(a), B = avg(b);
-    const dist = Math.sqrt(Math.pow(A.d-B.d,2)+Math.pow(A.e-B.e,2)+Math.pow(A.v-B.v,2)+Math.pow(A.a-B.a,2)+Math.pow(A.i-B.i,2));
-    return Math.min(Math.max(Math.round((1-(dist/2.236))*100), 0), 100);
+
+function calculateGenreScore(listA, listB) {
+    if (!listA?.length || !listB?.length) return 0;
+    
+    const getGenres = (list) => {
+        const genres = new Set();
+        list.forEach(artist => artist.genres?.forEach(g => genres.add(g)));
+        return genres;
+    };
+    
+    const genresA = getGenres(listA);
+    const genresB = getGenres(listB);
+    
+    let sharedCount = 0;
+    genresB.forEach(g => { if(genresA.has(g)) sharedCount++; });
+    
+    // Sharing 10 genres across the top artists = 100%
+    return Math.min(Math.round((sharedCount / 10) * 100), 100);
 }
 
 function calculateCompatibility(pA, pB) {
-    const sArtist = calculateArtistScore(pA.musicProfile.artists, pB.musicProfile.artists);
-    const sGenre = calculateGenreScore(pA.musicProfile.artists, pB.musicProfile.artists);
-    const tResult = calculateTrackScore(pA.musicProfile.tracks, pB.musicProfile.tracks);
-    const sAudio = calculateAudioScore(pA.musicProfile.audioFeatures, pB.musicProfile.audioFeatures);
+    // Look for 5 shared artists and 3 shared tracks to max out those categories
+    const artistMatch = calculateOverlapScore(pA.musicProfile.artists, pB.musicProfile.artists, 5); 
+    const trackMatch = calculateOverlapScore(pA.musicProfile.tracks, pB.musicProfile.tracks, 3); 
+    const genreScore = calculateGenreScore(pA.musicProfile.artists, pB.musicProfile.artists); 
     
-    const total = (0.35*sArtist) + (0.30*sGenre) + (0.20*tResult.score) + (0.15*sAudio);
+    // Weight: Genres 40%, Artists 40%, Tracks 20%
+    let total = (0.40 * artistMatch.score) + (0.40 * genreScore) + (0.20 * trackMatch.score);
+    
+    // Baseline bump: If both users have actual Spotify data, guarantee at least 15%
+    if (pA.musicProfile.artists?.length > 0 && pB.musicProfile.artists?.length > 0) {
+        total = (total * 0.85) + 15; 
+    }
+
     return { 
         score: Math.floor(total), 
-        S_Artist: sArtist, S_Genre: sGenre, S_Track: tResult.score, S_Audio: sAudio, 
-        sharedTracks: tResult.shared,
-        isMatch: total >= 0 
+        S_Artist: artistMatch.score, 
+        S_Genre: genreScore, 
+        S_Track: trackMatch.score, 
+        sharedTracks: trackMatch.sharedItems,
+        isMatch: true 
     };
 }
 
-// --- DATA FETCHING ---
+// --- DATA FETCHING (UPDATED) ---
 async function fetchUserMusicData(accessToken) {
     const headers = { 'Authorization': 'Bearer ' + accessToken };
-    let itemsA = [], itemsT = [], feats = [];
+    let itemsA = [], itemsT = [];
     let dataSource = 'EMPTY';
 
     try {
+        // CHANGED: Added time_range=long_term to get all-time favorites instead of just recent
         const [artistsRes, tracksRes] = await Promise.all([
-            axios.get('https://api.spotify.com/v1/me/top/artists?limit=50&time_range=short_term', { headers }),
-            axios.get('https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=short_term', { headers })
+            axios.get('https://api.spotify.com/v1/me/top/artists?limit=50&time_range=long_term', { headers }),
+            axios.get('https://api.spotify.com/v1/me/top/tracks?limit=50&time_range=long_term', { headers })
         ]);
-        itemsA = artistsRes.data.items;
-        itemsT = tracksRes.data.items;
+        
+        itemsA = artistsRes.data.items || [];
+        itemsT = tracksRes.data.items || [];
+        
         if (itemsA.length > 0) dataSource = 'REAL';
     } catch (error) {
         console.error("❌ Failed to fetch Artists/Tracks:", error.message);
-        return { source: 'ERROR', artists: [], tracks: [], audioFeatures: [] };
+        return { source: 'ERROR', artists: [], tracks: [] };
     }
 
-    try {
-        const ids = itemsT.map(t => t.id).join(',');
-        if(ids) {
-            const creds = Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString('base64');
-            const tokenRes = await axios.post('https://accounts.spotify.com/api/token', 'grant_type=client_credentials', {
-                headers: { 'Authorization': `Basic ${creds}`, 'Content-Type': 'application/x-www-form-urlencoded' }
-            });
-            const fRes = await axios.get(`https://api.spotify.com/v1/audio-features?ids=${ids}`, {
-                headers: { 'Authorization': `Bearer ${tokenRes.data.access_token}` }
-            });
-            feats = fRes.data.audio_features.filter(f=>f);
-        }
-    } catch (error) {
-        console.error("⚠️ Audio Features Failed. Proceeding without vibe score.");
-        feats = [];
-    }
-
-    return { source: dataSource, artists: itemsA, tracks: itemsT, audioFeatures: feats };
+    return { 
+        source: dataSource, 
+        artists: itemsA, 
+        tracks: itemsT
+    };
 }
 
 // --- ROUTES ---
 app.get('/login', (req, res) => {
     const state = generateRandomString(16);
     res.cookie('spotify_auth_state', state);
-    res.redirect('https://accounts.spotify.com/authorize/?' + new URLSearchParams({
+    res.redirect('https://accounts.spotify.com/authorize?' + new URLSearchParams({
         response_type: 'code', client_id: CLIENT_ID, scope: SCOPES, redirect_uri: REDIRECT_URI, state
     }).toString());
 });
@@ -159,7 +159,10 @@ app.get('/callback', async (req, res) => {
             { upsert: true, new: true }
         );
         res.redirect(`/dashboard.html?user_id=${user.spotifyId}`);
-    } catch (error) { res.redirect('/?error=login_failed'); }
+    } catch (error) { 
+        console.error("Login Callback Error:", error.message);
+        res.redirect('/?error=login_failed'); 
+    }
 });
 
 app.post('/api/user/update', async (req, res) => {
@@ -180,13 +183,11 @@ app.post('/api/user/question', async (req, res) => {
     
     try {
         const newQ = { text: question, a: optionA, b: optionB };
-        // Use { new: true } to return the updated user document
         const user = await User.findOneAndUpdate(
             { spotifyId: userId }, 
             { $push: { customQuestions: newQ } },
             { new: true }
         );
-        // Return the specific question that was just added (it will now have an _id)
         const savedQuestion = user.customQuestions[user.customQuestions.length - 1];
         res.json({ success: true, question: savedQuestion });
     } catch (error) {
